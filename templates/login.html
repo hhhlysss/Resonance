@@ -1,0 +1,62 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>登入 — 心聲琴行</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Noto+Serif+TC:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}" />
+</head>
+<body>
+  <div class="login-page">
+    <div class="login-card">
+      <div class="login-header">
+        <img src="{{ url_for('static', filename='logo.png') }}" alt="心聲琴行" class="login-logo" />
+        <p>請登入以繼續</p>
+      </div>
+      <form id="loginForm">
+        <div class="form-group">
+          <label>帳號</label>
+          <input type="text" id="username" placeholder="請輸入帳號" required autocomplete="username" />
+        </div>
+        <div class="form-group">
+          <label>密碼</label>
+          <input type="password" id="password" placeholder="請輸入密碼" required autocomplete="current-password" />
+        </div>
+        <div id="loginError" class="error-msg" hidden></div>
+        <button type="submit" class="btn btn-primary btn-block" id="loginBtn">登入</button>
+      </form>
+    </div>
+  </div>
+  <script>
+    document.getElementById('loginForm').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const err = document.getElementById('loginError');
+      const btn = document.getElementById('loginBtn');
+      err.hidden = true;
+      btn.disabled = true;
+      btn.textContent = '登入中...';
+      try {
+        const res = await fetch('/api/login', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            username: document.getElementById('username').value,
+            password: document.getElementById('password').value,
+          }),
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error || '登入失敗');
+        location.href = '/';
+      } catch (ex) {
+        err.textContent = ex.message;
+        err.hidden = false;
+        btn.disabled = false;
+        btn.textContent = '登入';
+      }
+    });
+  </script>
+</body>
+</html>

@@ -1,0 +1,558 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>心聲琴行</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Noto+Serif+TC:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}" />
+</head>
+<body>
+  <div class="app" id="app" data-role="{{ role }}" data-name="{{ user_name }}" data-teacher-id="{{ teacher_id or '' }}">
+
+    <header class="app-header">
+      <div class="header-left">
+        <a href="/" class="brand-link" title="心聲琴行">
+          <img src="{{ url_for('static', filename='logo.png') }}" alt="心聲琴行" class="brand-logo" />
+        </a>
+      </div>
+      <div class="branch-tabs" id="branchTabs"></div>
+      <nav class="header-nav">
+        <button class="nav-tab active" data-tab="schedule">課表</button>
+        <button class="nav-tab" data-tab="weekly" id="navWeekly">
+          {% if role == 'admin' %}老師週表{% else %}我的週表{% endif %}
+        </button>
+        {% if role == 'admin' %}
+        <button class="nav-tab" data-tab="students">學生</button>
+        <button class="nav-tab" data-tab="hours">工作時長</button>
+        {% endif %}
+        <button class="nav-tab" data-tab="changes">變動紀錄</button>
+      </nav>
+      <div class="header-right">
+        <span class="user-badge">{{ user_name }}（{{ '管理員' if role == 'admin' else '老師' }}）</span>
+        <a href="/logout" class="btn btn-sm">登出</a>
+      </div>
+    </header>
+
+    <main class="app-main">
+      <!-- 單日課表：當日分店全部老師 -->
+      <section id="tab-schedule" class="tab-panel">
+        <div class="announce-board">
+          <div class="announce-header">
+            <h3>📢 調動公告欄</h3>
+            <span class="announce-sub">前線通知老師用</span>
+          </div>
+          <div class="announce-list" id="announceList"></div>
+        </div>
+
+        <div class="day-toolbar">
+          <h2 class="day-title">單日課表</h2>
+          <div class="day-picker" id="dayPicker">
+            {% for d in days %}
+            <button type="button" class="day-pick-btn" data-day="{{ loop.index0 }}">{{ d }}</button>
+            {% endfor %}
+          </div>
+          <div class="legend legend-inline">
+            <div class="legend-item"><span class="swatch normal"></span> 正常</div>
+            <div class="legend-item"><span class="swatch adjust"></span> 順延／代課</div>
+            <div class="legend-item"><span class="swatch absent"></span> 缺席</div>
+            <div class="legend-item"><span class="swatch leave"></span> 請假</div>
+          </div>
+        </div>
+
+        <div class="schedule-container day-board">
+          <table class="schedule-table day-table" id="dayTable">
+            <thead id="dayTableHead"></thead>
+            <tbody id="dayTableBody"></tbody>
+          </table>
+        </div>
+      </section>
+
+      <!-- 老師週表（個人頁：本人或管理員） -->
+      <section id="tab-weekly" class="tab-panel" hidden>
+        <div class="schedule-layout">
+          <aside class="sidebar">
+            <div class="sidebar-section">
+              <div class="sidebar-header">
+                <h2>{% if role == 'admin' %}選擇老師{% else %}我的週表{% endif %}</h2>
+                {% if role == 'admin' %}
+                <button class="btn btn-sm btn-primary" id="btnAddTeacher">+ 新增</button>
+                {% endif %}
+              </div>
+              <div class="teacher-list" id="teacherList"></div>
+              {% if role == 'admin' %}
+              <div class="drag-hint">點選老師查看其週表；可拖曳至課格排課</div>
+              {% else %}
+              <div class="drag-hint">此週表僅您本人與管理員可見</div>
+              {% endif %}
+            </div>
+            {% if role == 'admin' %}
+            <div class="sidebar-section">
+              <div class="sidebar-header">
+                <h2>課程</h2>
+                <button class="btn btn-sm btn-primary" id="btnAddCourse">+ 新增</button>
+              </div>
+              <div class="course-list" id="courseList"></div>
+            </div>
+            {% endif %}
+            <div class="sidebar-section legend">
+              <div class="legend-item"><span class="swatch normal"></span> 正常安排</div>
+              <div class="legend-item"><span class="swatch adjust"></span> 順延／代課</div>
+              <div class="legend-item"><span class="swatch absent"></span> 缺席</div>
+              <div class="legend-item"><span class="swatch leave"></span> 請假取消</div>
+              <div class="legend-item"><span class="swatch moved"></span> 原時段（已調出）</div>
+            </div>
+          </aside>
+
+          <div class="schedule-container">
+            <div class="weekly-header">
+              <h2 id="weeklyTitle">週表</h2>
+            </div>
+            <table class="schedule-table" id="weeklyTable">
+              <thead>
+                <tr>
+                  <th class="time-col">時間</th>
+                  {% for d in days %}
+                  <th>{{ d }}</th>
+                  {% endfor %}
+                </tr>
+              </thead>
+              <tbody>
+                {% for time in time_slots %}
+                <tr>
+                  <td class="time-label">{{ time }}</td>
+                  {% for day in range(7) %}
+                  <td class="schedule-cell weekly-cell"
+                      data-day="{{ day }}"
+                      data-time="{{ time }}"
+                      ondragover="onDragOver(event)"
+                      ondragleave="onDragLeave(event)"
+                      ondrop="onDrop(event)"></td>
+                  {% endfor %}
+                </tr>
+                {% endfor %}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <!-- 學生（僅管理員） -->
+      {% if role == 'admin' %}
+      <section id="tab-students" class="tab-panel" hidden>
+        <div class="students-panel">
+          <div class="panel-toolbar">
+            <h3>學生管理</h3>
+            <div class="toolbar-actions">
+              <button class="btn btn-sm" id="btnTeacherRates">老師標準費率</button>
+              <button class="btn btn-sm btn-primary" id="btnAddStudent">+ 新增學生</button>
+            </div>
+          </div>
+          <p class="panel-hint">可直接在列表修改各樂器的<strong>級數</strong>與<strong>學費（元／時）</strong>，改完按「儲存」。</p>
+          <div id="studentsBody" class="student-cards"></div>
+        </div>
+      </section>
+      {% endif %}
+
+      {% if role == 'admin' %}
+      <section id="tab-hours" class="tab-panel" hidden>
+        <div class="work-hours-panel">
+          <h3>老師工作時長統計（當前分行）</h3>
+          <div class="stats-summary" id="statsSummary"></div>
+          <table class="hours-table">
+            <thead>
+              <tr><th>老師</th><th>任教分行</th><th>堂數</th><th>時數</th></tr>
+            </thead>
+            <tbody id="hoursBody"></tbody>
+          </table>
+        </div>
+      </section>
+      {% endif %}
+
+      <section id="tab-changes" class="tab-panel" hidden>
+        <div class="changelog-panel">
+          <h3>變動紀錄</h3>
+          <div class="changelog-list" id="changeList"></div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <!-- 新增老師 -->
+  <div class="modal-overlay" id="modalTeacher" hidden>
+    <div class="modal">
+      <div class="modal-header">
+        <h3>新增老師</h3>
+        <button class="modal-close" data-close="modalTeacher">×</button>
+      </div>
+      <div class="modal-body">
+        <form id="formTeacher">
+          <div class="form-group">
+            <label>姓名 *</label>
+            <input name="name" required placeholder="老師姓名" />
+          </div>
+          <div class="form-group">
+            <label>登入帳號 *</label>
+            <input name="username" required placeholder="登入用帳號" />
+          </div>
+          <div class="form-group">
+            <label>登入密碼 *</label>
+            <input name="password" type="password" required placeholder="登入用密碼" />
+          </div>
+          <div class="form-group">
+            <label>電話</label>
+            <input name="phone" placeholder="聯絡電話（選填）" />
+          </div>
+          <div class="form-group">
+            <label>任教分行 *（可多選）</label>
+            <div class="checkbox-group" id="teacherBranchChecks"></div>
+          </div>
+          <div class="form-group">
+            <label>標識顏色</label>
+            <div class="color-picker" id="colorPicker">
+              <button type="button" class="color-dot selected" data-color="#6F2DA8" style="background:#6F2DA8"></button>
+              <button type="button" class="color-dot" data-color="#9B59B6" style="background:#9B59B6"></button>
+              <button type="button" class="color-dot" data-color="#E74C3C" style="background:#E74C3C"></button>
+              <button type="button" class="color-dot" data-color="#2ECC71" style="background:#2ECC71"></button>
+              <button type="button" class="color-dot" data-color="#F39C12" style="background:#F39C12"></button>
+              <button type="button" class="color-dot" data-color="#1ABC9C" style="background:#1ABC9C"></button>
+              <button type="button" class="color-dot" data-color="#E67E22" style="background:#E67E22"></button>
+              <button type="button" class="color-dot" data-color="#34495E" style="background:#34495E"></button>
+            </div>
+            <input type="hidden" name="color" id="teacherColor" value="#6F2DA8" />
+          </div>
+          <div class="modal-actions">
+            <button type="button" class="btn" data-close="modalTeacher">取消</button>
+            <button type="submit" class="btn btn-primary">新增老師</button>
+          </div>
+        </form>
+      </div>
+    </div>
+  </div>
+
+  <!-- 新增課程 -->
+  <div class="modal-overlay" id="modalCourse" hidden>
+    <div class="modal">
+      <div class="modal-header">
+        <h3>新增課程</h3>
+        <button class="modal-close" data-close="modalCourse">×</button>
+      </div>
+      <div class="modal-body">
+        <form id="formCourse">
+          <div class="form-group">
+            <label>課程名稱 *</label>
+            <input name="name" required placeholder="例：鋼琴初級" />
+          </div>
+          <div class="form-group">
+            <label>課程時長（分鐘）</label>
+            <select name="duration_minutes">
+              <option value="30">30 分鐘</option>
+              <option value="45">45 分鐘</option>
+              <option value="60" selected>60 分鐘</option>
+              <option value="90">90 分鐘</option>
+              <option value="120">120 分鐘</option>
+            </select>
+          </div>
+          <div class="form-group">
+            <label>課程說明</label>
+            <textarea name="description" rows="2" placeholder="選填"></textarea>
+          </div>
+          <div class="modal-actions">
+            <button type="button" class="btn" data-close="modalCourse">取消</button>
+            <button type="submit" class="btn btn-primary">新增課程</button>
+          </div>
+        </form>
+      </div>
+    </div>
+  </div>
+
+  <!-- 排課／編輯固定課 -->
+  <div class="modal-overlay" id="modalSchedule" hidden>
+    <div class="modal">
+      <div class="modal-header">
+        <h3 id="scheduleModalTitle">正常安排</h3>
+        <button class="modal-close" data-close="modalSchedule">×</button>
+      </div>
+      <div class="modal-body">
+        <div class="schedule-info" id="scheduleInfo"></div>
+        <form id="formSchedule">
+          <input type="hidden" id="schTeacherId" />
+          <input type="hidden" id="schDay" />
+          <input type="hidden" id="schTime" />
+          <input type="hidden" id="schId" />
+          <div class="form-group">
+            <label>課程 *</label>
+            <select id="schCourse" required></select>
+          </div>
+          <div class="form-group">
+            <label>學生</label>
+            <select id="schStudent"><option value="">— 未指定 —</option></select>
+          </div>
+          <div class="form-group">
+            <label>備註</label>
+            <textarea id="schNotes" rows="2" placeholder="選填"></textarea>
+          </div>
+          <div class="modal-actions modal-actions-wrap">
+            <button type="button" class="btn btn-danger" id="btnDeleteSchedule" hidden>刪除</button>
+            <button type="button" class="btn btn-leave" id="btnLeaveCancel" hidden>請假取消</button>
+            <button type="button" class="btn btn-warning" id="btnOpenAdjust" hidden>臨時調動</button>
+            <button type="button" class="btn" data-close="modalSchedule">關閉</button>
+            <button type="submit" class="btn btn-primary" id="btnSaveSchedule">確認排課</button>
+          </div>
+        </form>
+      </div>
+    </div>
+  </div>
+
+  <!-- 臨時調動 -->
+  <div class="modal-overlay" id="modalAdjust" hidden>
+    <div class="modal">
+      <div class="modal-header">
+        <h3>臨時調動課堂</h3>
+        <button class="modal-close" data-close="modalAdjust">×</button>
+      </div>
+      <div class="modal-body">
+        <div class="schedule-info" id="adjustInfo"></div>
+        <form id="formAdjust">
+          <input type="hidden" id="adjScheduleId" />
+          <div class="form-group">
+            <label>調動類型 *</label>
+            <select id="adjType" required>
+              <option value="順延課堂">順延課堂（改到其他時段）</option>
+              <option value="缺席">缺席</option>
+              <option value="代課">代課</option>
+            </select>
+            <p class="field-hint" id="adjTypeHint">順延：原固定課保留，新時段以橘色標註</p>
+          </div>
+          <div class="form-group" id="adjTeacherGroup" hidden>
+            <label>代課老師 *</label>
+            <select id="adjTeacher"></select>
+          </div>
+          <div id="adjNewSlotGroup">
+            <div class="form-group">
+              <label>新星期 *</label>
+              <select id="adjNewDay">
+                {% for d in days %}
+                <option value="{{ loop.index0 }}">{{ d }}</option>
+                {% endfor %}
+              </select>
+            </div>
+            <div class="form-group">
+              <label>新時間 *</label>
+              <select id="adjNewTime">
+                {% for t in time_slots %}
+                <option value="{{ t }}">{{ t }}</option>
+                {% endfor %}
+              </select>
+            </div>
+          </div>
+          <div class="form-group">
+            <label>具體日期（選填）</label>
+            <input type="date" id="adjDate" />
+          </div>
+          <div class="form-group">
+            <label>備註</label>
+            <textarea id="adjNotes" rows="2" placeholder="例：學生請假順延至下週"></textarea>
+          </div>
+          <div class="modal-actions">
+            <button type="button" class="btn" data-close="modalAdjust">取消</button>
+            <button type="submit" class="btn btn-warning">確認調動</button>
+          </div>
+        </form>
+      </div>
+    </div>
+  </div>
+
+  <!-- 調動詳情 -->
+  <div class="modal-overlay" id="modalAdjDetail" hidden>
+    <div class="modal">
+      <div class="modal-header">
+        <h3>臨時調動詳情</h3>
+        <button class="modal-close" data-close="modalAdjDetail">×</button>
+      </div>
+      <div class="modal-body">
+        <div id="adjDetailBody"></div>
+        <div class="modal-actions">
+          {% if role == 'admin' %}
+          <button type="button" class="btn btn-danger" id="btnCancelAdj" style="margin-right:auto">取消此調動</button>
+          {% endif %}
+          <button type="button" class="btn" data-close="modalAdjDetail">關閉</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 新增／編輯學生 -->
+  <div class="modal-overlay" id="modalStudent" hidden>
+    <div class="modal">
+      <div class="modal-header">
+        <h3 id="studentModalTitle">新增學生</h3>
+        <button class="modal-close" data-close="modalStudent">×</button>
+      </div>
+      <div class="modal-body">
+        <form id="formStudent">
+          <input type="hidden" id="studentId" />
+          <div class="form-group">
+            <label>姓名 *</label>
+            <input id="stuName" required placeholder="學生姓名" />
+          </div>
+          <div class="form-group">
+            <label>電話</label>
+            <input id="stuPhone" placeholder="選填" />
+          </div>
+          <div class="form-group">
+            <label>預設小時單價（元）*</label>
+            <input id="stuRate" type="number" min="0" step="1" required placeholder="無專科設定時使用" />
+          </div>
+          <div class="form-group">
+            <label>所屬分行 *（可多選）</label>
+            <div class="checkbox-group" id="studentBranchChecks"></div>
+          </div>
+          <div class="form-group">
+            <label>備註</label>
+            <textarea id="stuNotes" rows="2"></textarea>
+          </div>
+          <div class="modal-actions">
+            <button type="button" class="btn" data-close="modalStudent">取消</button>
+            <button type="submit" class="btn btn-primary">儲存</button>
+          </div>
+        </form>
+      </div>
+    </div>
+  </div>
+
+  <!-- 學生詳情／記上課 -->
+  <div class="modal-overlay" id="modalStudentDetail" hidden>
+    <div class="modal modal-wide">
+      <div class="modal-header">
+        <h3 id="stuDetailTitle">學生詳情</h3>
+        <button class="modal-close" data-close="modalStudentDetail">×</button>
+      </div>
+      <div class="modal-body">
+        <div class="stats-summary" id="stuDetailStats"></div>
+        <div class="detail-grid">
+          <div>
+            <h4>依老師</h4>
+            <div id="stuByTeacher"></div>
+          </div>
+          <div>
+            <h4>依課程</h4>
+            <div id="stuByCourse"></div>
+          </div>
+        </div>
+        {% if role == 'admin' %}
+        <hr class="divider" />
+        <h4>登記已上課</h4>
+        <form id="formLesson" class="lesson-form">
+          <input type="hidden" id="lessonStudentId" />
+          <div class="form-row">
+            <div class="form-group">
+              <label>老師</label>
+              <select id="lessonTeacher" required></select>
+            </div>
+            <div class="form-group">
+              <label>課程</label>
+              <select id="lessonCourse" required></select>
+            </div>
+          </div>
+          <div class="form-row">
+            <div class="form-group">
+              <label>日期</label>
+              <input type="date" id="lessonDate" required />
+            </div>
+            <div class="form-group">
+              <label>時長（分鐘）</label>
+              <input type="number" id="lessonDuration" value="60" min="15" step="15" required />
+            </div>
+          </div>
+          <div class="modal-actions">
+            <button type="submit" class="btn btn-primary">登記上課</button>
+          </div>
+        </form>
+        {% endif %}
+        <h4 style="margin-top:16px">上課紀錄</h4>
+        <div id="stuRecords" class="records-list"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 新增樂器課程／級數 -->
+  <div class="modal-overlay" id="modalEnrollment" hidden>
+    <div class="modal">
+      <div class="modal-header">
+        <h3>新增樂器課程</h3>
+        <button class="modal-close" data-close="modalEnrollment">×</button>
+      </div>
+      <div class="modal-body">
+        <form id="formEnrollment">
+          <input type="hidden" id="enrStudentId" />
+          <div class="form-group">
+            <label>樂器／課程 *</label>
+            <select id="enrCourse" required></select>
+          </div>
+          <div class="form-group">
+            <label>主要老師</label>
+            <select id="enrTeacher"><option value="">— 未指定 —</option></select>
+          </div>
+          <div class="form-group">
+            <label>級數 *</label>
+            <select id="enrGrade" required></select>
+          </div>
+          <div class="form-group">
+            <label>學費（元／時）*</label>
+            <input type="number" id="enrRate" min="0" step="1" required placeholder="可依老師標準費率填入" />
+          </div>
+          <div class="modal-actions">
+            <button type="button" class="btn" data-close="modalEnrollment">取消</button>
+            <button type="submit" class="btn btn-primary">新增</button>
+          </div>
+        </form>
+      </div>
+    </div>
+  </div>
+
+  <!-- 老師標準費率 -->
+  <div class="modal-overlay" id="modalTeacherRates" hidden>
+    <div class="modal modal-wide">
+      <div class="modal-header">
+        <h3>老師標準費率（老師 × 樂器 × 級數）</h3>
+        <button class="modal-close" data-close="modalTeacherRates">×</button>
+      </div>
+      <div class="modal-body">
+        <form id="formTeacherRate" class="rate-form">
+          <div class="form-row">
+            <div class="form-group">
+              <label>老師</label>
+              <select id="trTeacher" required></select>
+            </div>
+            <div class="form-group">
+              <label>樂器／課程</label>
+              <select id="trCourse" required></select>
+            </div>
+          </div>
+          <div class="form-row">
+            <div class="form-group">
+              <label>級數</label>
+              <select id="trGrade" required></select>
+            </div>
+            <div class="form-group">
+              <label>標準時薪（元）</label>
+              <input type="number" id="trRate" min="0" step="1" required />
+            </div>
+          </div>
+          <div class="modal-actions">
+            <button type="submit" class="btn btn-primary">儲存費率</button>
+          </div>
+        </form>
+        <hr class="divider" />
+        <div id="teacherRatesList" class="records-list"></div>
+      </div>
+    </div>
+  </div>
+
+  <div class="toast" id="toast" hidden></div>
+  <script src="{{ url_for('static', filename='app.js') }}"></script>
+</body>
+</html>

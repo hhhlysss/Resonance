@@ -1,0 +1,17 @@
+# Render 一鍵藍圖（可選）。也可在官網手動建立 Web Service。
+services:
+  - type: web
+    name: xinsheng-qinhang
+    runtime: python
+    plan: free
+    buildCommand: pip install -r requirements.txt
+    startCommand: gunicorn app:app --bind 0.0.0.0:$PORT --workers 2
+    envVars:
+      - key: SECRET_KEY
+        generateValue: true
+      - key: ADMIN_USERNAME
+        value: admin
+      - key: ADMIN_PASSWORD
+        sync: false
+      - key: PYTHON_VERSION
+        value: "3.11.11"
